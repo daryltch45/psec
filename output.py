@@ -25,6 +25,8 @@ def banner():
   ╚═╝     ╚══════╝╚══════╝ ╚═════╝{RESET}
   {DIM}Parrot Security — AI Security Agent{RESET}
   {DIM}Model: {MODEL} │ Mode: max │ Thinking: extended{RESET}
+  {YELLOW}⚠ Autonomous mode: the agent can run shell commands, install tools, and read/write files without confirmation.{RESET}
+  {YELLOW}  Only run psec against targets you own or are authorized to test.{RESET}
 """)
 
 

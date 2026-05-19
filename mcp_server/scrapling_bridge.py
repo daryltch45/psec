@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """
-PHANTOM — Scrapling Integration Bridge
 Uses Scrapling (https://github.com/D4Vinci/Scrapling) for advanced web scraping.
 Supports: Fetcher (fast HTTP), StealthyFetcher (anti-bot bypass), DynamicFetcher (full browser)
 """

@@ -1,16 +1,3 @@
-"""Direct subprocess backend that spawns `claude --print` instead of using claude-code-sdk.
-
-Why? The claude-code-sdk Python package (v0.1.37) has non-deterministic issues where
-streaming-mode invocations sometimes abort silently. The `claude --print` one-shot
-mode is rock-solid — we just invoke it ourselves and parse the streamed JSON output.
-
-Wire format: each line of claude's stdout is a JSON object with a `type` field:
-    {"type": "system",       "subtype": "init", "session_id": ..., ...}
-    {"type": "assistant",    "message": {"content": [{"type":"text","text":"..."}, ...]}}
-    {"type": "user",         "message": {"content": [{"type":"tool_result", ...}]}}
-    {"type": "result",       "subtype": "success", "result": "...", "total_cost_usd": ..., ...}
-    {"type": "rate_limit_event", ...}     # we just ignore these
-"""
 import json
 import asyncio
 import shutil
@@ -33,7 +20,12 @@ class ClaudeCLIBackend(BaseBackend):
         """
         super().__init__(model, max_turns, thinking_budget)
         self.mcp_server_path = mcp_server_path
-        self.claude_bin = shutil.which("claude") or "/opt/homebrew/bin/claude"
+        self.claude_bin = shutil.which("claude")
+        if not self.claude_bin:
+            raise RuntimeError(
+                "`claude` CLI not found in PATH. Install Claude Code from "
+                "https://claude.ai/code, or use a different backend with --backend anthropic / --backend openai."
+            )
 
     def _build_command(self, prompt: str, system_prompt: str) -> list[str]:
         """Build the full `claude --print ...` command.

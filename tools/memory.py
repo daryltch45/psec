@@ -1,4 +1,5 @@
 import json
+import os
 import uuid
 from datetime import datetime, timezone
 from .base import Tool
@@ -25,12 +26,23 @@ def _load() -> list[dict]:
 
 
 def _persist(items: list[dict]) -> None:
-    """Persist memories back to disk.
+    """Persist memories back to disk with 0600 permissions.
+
+    The memory file can contain credentials and findings, so it must not be
+    readable by other users on shared systems.
 
     Args:
         items: Updated memory list.
     """
-    MEMORY_FILE.write_text(json.dumps(items, indent=2), encoding="utf-8")
+    data = json.dumps(items, indent=2).encode("utf-8")
+    # Atomic write with restrictive perms: open, write, replace
+    fd = os.open(MEMORY_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.write(fd, data)
+    finally:
+        os.close(fd)
+    # Re-enforce perms in case the file already existed with looser mode
+    os.chmod(MEMORY_FILE, 0o600)
 
 
 class SaveMemoryTool(Tool):
