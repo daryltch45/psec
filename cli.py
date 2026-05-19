@@ -7,6 +7,7 @@ from pathlib import Path
 from config import APP_NAME, MODEL, MAX_TURNS, THINKING_BUDGET, BASE_DIR, ANTHROPIC_API_KEY
 from output import banner, info, error, dim, success, tool_call, warn
 from backends.claude_cli import ClaudeCLIBackend
+from backends.claude_sdk import ClaudeSDKBackend
 from backends.anthropic import AnthropicBackend
 from prompts import render_prompt
 
@@ -18,7 +19,7 @@ def get_backend(choice: str = "auto"):
     """Return a backend instance based on the user's choice.
 
     Args:
-        choice: One of "auto" (default), "claude-cli", or "anthropic".
+        choice: One of "auto", "claude-cli", "claude-sdk", or "anthropic".
             "auto" picks "anthropic" if ANTHROPIC_API_KEY is set, otherwise
             falls back to "claude-cli".
 
@@ -43,6 +44,15 @@ def get_backend(choice: str = "auto"):
     if choice == "claude-cli":
         dim(f"Backend: claude-cli │ Model: {MODEL}")
         return ClaudeCLIBackend(
+            model=MODEL,
+            max_turns=MAX_TURNS,
+            thinking_budget=THINKING_BUDGET,
+            mcp_server_path=MCP_SERVER,
+        )
+
+    if choice == "claude-sdk":
+        dim(f"Backend: claude-sdk │ Model: {MODEL}")
+        return ClaudeSDKBackend(
             model=MODEL,
             max_turns=MAX_TURNS,
             thinking_budget=THINKING_BUDGET,
@@ -202,7 +212,7 @@ def build_parser():
 
     parser.add_argument(
         "--backend",
-        choices=["auto", "claude-cli", "anthropic"],
+        choices=["auto", "claude-cli", "claude-sdk", "anthropic"],
         default="auto",
         help="Which LLM backend to use. 'auto' picks anthropic if ANTHROPIC_API_KEY is set, else claude-cli.",
     )
