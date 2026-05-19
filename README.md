@@ -8,6 +8,7 @@ AI-powered security audit CLI. Combines static code analysis with live target te
   - `claude-cli` *(default)* — spawns the local `claude` CLI subprocess. No API key, uses your Claude Code subscription.
   - `claude-sdk` — same target, via the official `claude-code-sdk` Python package (kept for reference; the CLI subprocess is more reliable).
   - `anthropic` — direct Anthropic API with your own `sk-ant-...` key, full agent loop implemented in Python.
+  - `openai` — any OpenAI-compatible endpoint (OpenAI, Anthropic compat, Ollama, LM Studio, OpenRouter, Groq, Together AI, vLLM, ...). Configure via `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` in `.env`.
 - **15 built-in security tools** — web requests, search, scraping (incl. anti-bot via Scrapling), command execution, Python eval, on-the-fly tool installation, disposable email (mail.tm), CAPTCHA solving (2Captcha), persistent memory.
 - **Modes**: code audit, live recon, one-shot Q&A, interactive REPL.
 
@@ -54,6 +55,7 @@ psec
 psec --backend anthropic scan ./my-app
 psec --backend claude-cli ask "what is CSRF"
 psec --backend claude-sdk recon https://example.com
+psec --backend openai ask "what is XSS"         # uses LLM_* env vars
 ```
 
 ## Configuration
@@ -61,14 +63,20 @@ psec --backend claude-sdk recon https://example.com
 Edit `.env`:
 
 ```env
+# --- Claude backends ---
 # Optional — set to use the Anthropic API directly instead of Claude Code
 ANTHROPIC_API_KEY=sk-ant-...
-
 MODEL=claude-opus-4-7
 MAX_TURNS=200
 THINKING_BUDGET=32000
 
-# Optional — for the solve_captcha tool
+# --- OpenAI-compatible backend ---
+# Works with OpenAI, Anthropic compat, Ollama, LM Studio, OpenRouter, Groq, etc.
+LLM_API_KEY=
+LLM_BASE_URL=https://api.openai.com/v1
+LLM_MODEL=gpt-4o
+
+# --- Tools ---
 CAPTCHA_API_KEY=
 ```
 
@@ -81,7 +89,8 @@ psec/
 ├── backends/           swappable LLM engines
 │   ├── claude_cli.py     spawns `claude --print` subprocess (default)
 │   ├── claude_sdk.py     uses the official claude-code-sdk package
-│   └── anthropic.py      direct Anthropic API + agent loop
+│   ├── anthropic.py      direct Anthropic API + agent loop
+│   └── openai_compat.py  any OpenAI-compatible endpoint (OpenAI/Ollama/...)
 ├── tools/              one Tool class per file (registered in __init__.py)
 ├── prompts/            .md prompt templates with $tool_list placeholder
 └── mcp_server/         MCP server exposing tools to the CLI backend
@@ -95,9 +104,9 @@ psec/
 
 ## Future Work
 
-- **OpenAI backend** — direct support for OpenAI models (GPT-4o, o1, o3) via the official `openai` Python SDK. Same agent loop, same Tool registry, just a different engine.
-- **OpenAI-compatible APIs** — generic backend for any OpenAI-compatible endpoint (Ollama, LM Studio, OpenRouter, Groq, Together AI, vLLM, etc.) so you can plug in self-hosted or third-party models.
+- **Prompt caching for Anthropic** — wire up `cache_control` blocks on the big static system prompt to cut cost by ~90% on repeated scans.
 - **Provider-agnostic config** — pick model + provider via a single `--model gpt-4o --provider openai` style flag.
+- **Multi-agent orchestration** — spawn parallel sub-agents for independent subtasks (e.g. one per CVE lookup, one per port scan target).
 
 ## Disclaimer
 

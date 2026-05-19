@@ -5,6 +5,7 @@ description = "Parrot Security — AI-powered penetration testing and security a
 requires-python = ">=3.11"
 dependencies = [
     "anthropic>=0.103",
+    "openai>=2.37",
     "claude-code-sdk>=0.0.25",
     "mcp>=1.27",
     "httpx>=0.28",

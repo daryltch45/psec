@@ -4,11 +4,15 @@ import asyncio
 import argparse
 from pathlib import Path
 
-from config import APP_NAME, MODEL, MAX_TURNS, THINKING_BUDGET, BASE_DIR, ANTHROPIC_API_KEY
+from config import (
+    APP_NAME, MODEL, MAX_TURNS, THINKING_BUDGET, BASE_DIR,
+    ANTHROPIC_API_KEY, LLM_API_KEY, LLM_BASE_URL, LLM_MODEL,
+)
 from output import banner, info, error, dim, success, tool_call, warn
 from backends.claude_cli import ClaudeCLIBackend
 from backends.claude_sdk import ClaudeSDKBackend
 from backends.anthropic import AnthropicBackend
+from backends.openai_compat import OpenAICompatBackend
 from prompts import render_prompt
 
 
@@ -19,7 +23,7 @@ def get_backend(choice: str = "auto"):
     """Return a backend instance based on the user's choice.
 
     Args:
-        choice: One of "auto", "claude-cli", "claude-sdk", or "anthropic".
+        choice: One of "auto", "claude-cli", "claude-sdk", "anthropic", or "openai".
             "auto" picks "anthropic" if ANTHROPIC_API_KEY is set, otherwise
             falls back to "claude-cli".
 
@@ -57,6 +61,18 @@ def get_backend(choice: str = "auto"):
             max_turns=MAX_TURNS,
             thinking_budget=THINKING_BUDGET,
             mcp_server_path=MCP_SERVER,
+        )
+
+    if choice == "openai":
+        if not LLM_API_KEY:
+            error("--backend openai requires LLM_API_KEY in .env (and optionally LLM_BASE_URL, LLM_MODEL).")
+            sys.exit(1)
+        dim(f"Backend: openai-compat │ Model: {LLM_MODEL} │ URL: {LLM_BASE_URL}")
+        return OpenAICompatBackend(
+            model=LLM_MODEL,
+            api_key=LLM_API_KEY,
+            base_url=LLM_BASE_URL,
+            max_turns=MAX_TURNS,
         )
 
     error(f"Unknown backend: {choice}")
@@ -212,7 +228,7 @@ def build_parser():
 
     parser.add_argument(
         "--backend",
-        choices=["auto", "claude-cli", "claude-sdk", "anthropic"],
+        choices=["auto", "claude-cli", "claude-sdk", "anthropic", "openai"],
         default="auto",
         help="Which LLM backend to use. 'auto' picks anthropic if ANTHROPIC_API_KEY is set, else claude-cli.",
     )

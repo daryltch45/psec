@@ -29,6 +29,11 @@ ANTHROPIC_API_KEY = _raw_key if _raw_key.startswith("sk-") else None
 if not ANTHROPIC_API_KEY and "ANTHROPIC_API_KEY" in os.environ:
     del os.environ["ANTHROPIC_API_KEY"]
 
+# Generic OpenAI-compatible endpoint (OpenAI, Anthropic-compat, Ollama, etc.)
+LLM_API_KEY = os.getenv("LLM_API_KEY", "") or None
+LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.openai.com/v1")
+LLM_MODEL = os.getenv("LLM_MODEL", "gpt-4o")
+
 
 if(not PSEC_HOME.exists()):
     PSEC_HOME.mkdir(exist_ok=True)
