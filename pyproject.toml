@@ -1,0 +1,9 @@
+[project]
+name = "psec"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "claude-code-sdk>=0.0.25",
+    "claude-sdk>=0.0.1",
+    "dotenv>=0.9.9",
+]

@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+import sys
+import asyncio
+import argparse
+from pathlib import Path
+
+from config import APP_NAME, MODEL, MAX_TURNS, THINKING_BUDGET, BASE_DIR
+from output import banner, info, error, dim, success, tool_call
+from backends.claude_sdk import ClaudeSDKBackend
+from prompts.scan import SCAN_SYSTEM_PROMPT, scan_user_prompt
+from prompts.recon import RECON_SYSTEM_PROMPT, recon_user_prompt
+from prompts.ask import ASK_SYSTEM_PROMPT
+
+
+MCP_SERVER = str(BASE_DIR / "mcp_server" / "server.py")
+
+
+def get_backend():
+    """Create and return the default Claude SDK backend."""
+    return ClaudeSDKBackend(
+        model=MODEL,
+        max_turns=MAX_TURNS,
+        thinking_budget=THINKING_BUDGET,
+        mcp_server_path=MCP_SERVER,
+    )
+
+
+async def handle_stream(backend, prompt, system_prompt, cwd):
+    """Stream messages from the backend and print them to the terminal.
+
+    Args:
+        backend: The LLM backend instance to use.
+        prompt: The user prompt to send.
+        system_prompt: System instructions for the LLM.
+        cwd: Working directory for tool execution.
+
+    Returns:
+        str: The full assistant response text.
+    """
+    result_text = ""
+
+    async for msg in backend.run_query(prompt, system_prompt, cwd):
+        match msg["type"]:
+            case "system":
+                dim(f"Session: {msg['content']}")
+            case "text":
+                print(msg["content"], end="", flush=True)
+                result_text += msg["content"]
+            case "tool_use":
+                tool_call(msg["name"], msg.get("preview", ""))
+            case "error":
+                error(msg["content"])
+            case "result":
+                cost = f"${msg['cost']:.4f}" if msg.get("cost") else ""
+                turns = msg.get("turns", 0)
+                tokens = msg.get("tokens", 0)
+                print()
+                dim(f"── {turns} turns │ {cost} │ {tokens} tokens ──")
+                result_text = msg.get("content", "") or result_text
+
+    return result_text
+
+
+# ─── Commands ───
+
+async def cmd_ask(args):
+    """Handle the 'psec ask' command.
+
+    Args:
+        args: Parsed CLI arguments containing the prompt.
+    """
+    backend = get_backend()
+    await handle_stream(backend, args.prompt, ASK_SYSTEM_PROMPT, str(Path.cwd()))
+
+
+async def cmd_scan(args):
+    """Handle the 'psec scan' command.
+
+    Args:
+        args: Parsed CLI arguments containing directory, url, and findings path.
+    """
+    target = str(Path(args.directory).resolve())
+    if not Path(target).is_dir():
+        error(f"Directory not found: {target}")
+        sys.exit(1)
+
+    findings_dir = Path(args.findings).resolve() if args.findings else Path.cwd() / "findings"
+    findings_dir.mkdir(parents=True, exist_ok=True)
+
+    info(f"Scanning:  {target}")
+    info(f"Findings:  {findings_dir}")
+    info(f"Model:     {MODEL}")
+    print()
+
+    backend = get_backend()
+    prompt = scan_user_prompt(target, args.url)
+    result = await handle_stream(backend, prompt, SCAN_SYSTEM_PROMPT, target)
+
+    if result:
+        from datetime import datetime
+        ts = datetime.now().strftime("%Y-%m-%dT%H-%M-%S")
+        dir_name = Path(target).name
+        report_path = findings_dir / f"{dir_name}-{ts}.md"
+        report_path.write_text(result, encoding="utf-8")
+        success(f"Report saved: {report_path}")
+
+
+async def cmd_recon(args):
+    """Handle the 'psec recon' command.
+
+    Args:
+        args: Parsed CLI arguments containing the target URL.
+    """
+    backend = get_backend()
+    prompt = recon_user_prompt(args.url)
+    info(f"Recon:  {args.url}")
+    info(f"Model:  {MODEL}")
+    print()
+    await handle_stream(backend, prompt, RECON_SYSTEM_PROMPT, str(Path.cwd()))
+
+
+async def cmd_repl(_args):
+    """Handle the interactive REPL mode (no subcommand)."""
+    banner()
+    backend = get_backend()
+
+    while True:
+        try:
+            user_input = input(f"\033[36m{APP_NAME}>\033[0m ")
+        except (KeyboardInterrupt, EOFError):
+            print()
+            dim("Goodbye.")
+            break
+
+        if not user_input.strip():
+            continue
+        if user_input.strip() in ("exit", "quit"):
+            dim("Goodbye.")
+            break
+
+        await handle_stream(backend, user_input, ASK_SYSTEM_PROMPT, str(Path.cwd()))
+        print()
+
+
+# ─── Argument Parser ───
+
+def build_parser():
+    """Build and return the CLI argument parser.
+
+    Returns:
+        argparse.ArgumentParser: The configured parser with all subcommands.
+    """
+    parser = argparse.ArgumentParser(prog=APP_NAME, description="Parrot Security — AI Security Agent")
+
+    sub = parser.add_subparsers(dest="command")
+
+    # psec ask "prompt"
+    ask_p = sub.add_parser("ask", help="Ask a security question")
+    ask_p.add_argument("prompt", nargs="+", type=str)
+
+    # psec scan <dir> [--url <url>] [--findings <dir>]
+    scan_p = sub.add_parser("scan", help="Scan a directory for vulnerabilities")
+    scan_p.add_argument("directory", type=str)
+    scan_p.add_argument("--url", type=str, default=None, help="Live URL to test alongside code")
+    scan_p.add_argument("--findings", type=str, default=None, help="Directory to save report")
+
+    # psec recon <url>
+    recon_p = sub.add_parser("recon", help="Recon a live target URL")
+    recon_p.add_argument("url", type=str)
+
+    return parser
+
+
+def main():
+    """Parse CLI arguments and dispatch to the appropriate command handler."""
+    parser = build_parser()
+    args = parser.parse_args()
+
+    match args.command:
+        case "ask":
+            args.prompt = " ".join(args.prompt)
+            asyncio.run(cmd_ask(args))
+        case "scan":
+            asyncio.run(cmd_scan(args))
+        case "recon":
+            asyncio.run(cmd_recon(args))
+        case _:
+            asyncio.run(cmd_repl(args))
+
+
+if __name__ == "__main__":
+    main()
