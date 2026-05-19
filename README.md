@@ -51,6 +51,11 @@ psec ask "explain CVE-2024-3094"
 # Interactive REPL
 psec
 
+# Save findings to a directory (auto-created, timestamped markdown file)
+psec scan ./my-app --findings ./reports
+psec recon https://example.com --findings ./reports
+psec ask "explain CVE-2024-3094" --findings ./reports
+
 # Choose a specific backend
 psec --backend anthropic scan ./my-app
 psec --backend claude-cli ask "what is CSRF"

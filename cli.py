@@ -119,14 +119,35 @@ async def handle_stream(backend, prompt, system_prompt, cwd):
 
 # ─── Commands ───
 
+def save_findings(result: str, slug: str, findings_arg: str | None) -> None:
+    """Write a result string to a findings markdown file.
+
+    Args:
+        result: The assistant's final response text.
+        slug: Short descriptor used in the filename (e.g. directory name, hostname).
+        findings_arg: Value of --findings from the CLI (None if not provided).
+    """
+    if not result or not findings_arg:
+        return
+    from datetime import datetime
+    findings_dir = Path(findings_arg).resolve()
+    findings_dir.mkdir(parents=True, exist_ok=True)
+    ts = datetime.now().strftime("%Y-%m-%dT%H-%M-%S")
+    safe_slug = "".join(c if c.isalnum() or c in "-_." else "_" for c in slug) or "psec"
+    report_path = findings_dir / f"{safe_slug}-{ts}.md"
+    report_path.write_text(result, encoding="utf-8")
+    success(f"Report saved: {report_path}")
+
+
 async def cmd_ask(args):
     """Handle the 'psec ask' command.
 
     Args:
-        args: Parsed CLI arguments containing the prompt.
+        args: Parsed CLI arguments containing the prompt and optional findings dir.
     """
     backend = get_backend(getattr(args, "backend", "auto"))
-    await handle_stream(backend, args.prompt, render_prompt("ask"), str(Path.cwd()))
+    result = await handle_stream(backend, args.prompt, render_prompt("ask"), str(Path.cwd()))
+    save_findings(result, "ask", args.findings)
 
 
 async def cmd_scan(args):
@@ -140,11 +161,9 @@ async def cmd_scan(args):
         error(f"Directory not found: {target}")
         sys.exit(1)
 
-    findings_dir = Path(args.findings).resolve() if args.findings else Path.cwd() / "findings"
-    findings_dir.mkdir(parents=True, exist_ok=True)
-
     info(f"Scanning:  {target}")
-    info(f"Findings:  {findings_dir}")
+    if args.findings:
+        info(f"Findings:  {Path(args.findings).resolve()}")
     info(f"Model:     {MODEL}")
     print()
 
@@ -163,21 +182,14 @@ async def cmd_scan(args):
             "CORS, authentication, exposed endpoints, input validation, etc."
         )
     result = await handle_stream(backend, user_prompt, render_prompt("scan"), target)
-
-    if result:
-        from datetime import datetime
-        ts = datetime.now().strftime("%Y-%m-%dT%H-%M-%S")
-        dir_name = Path(target).name
-        report_path = findings_dir / f"{dir_name}-{ts}.md"
-        report_path.write_text(result, encoding="utf-8")
-        success(f"Report saved: {report_path}")
+    save_findings(result, Path(target).name, args.findings)
 
 
 async def cmd_recon(args):
     """Handle the 'psec recon' command.
 
     Args:
-        args: Parsed CLI arguments containing the target URL.
+        args: Parsed CLI arguments containing the target URL and optional findings dir.
     """
     backend = get_backend(getattr(args, "backend", "auto"))
     user_prompt = (
@@ -188,9 +200,16 @@ async def cmd_recon(args):
         "Output your final report in the structured markdown format specified."
     )
     info(f"Recon:  {args.url}")
+    if args.findings:
+        info(f"Findings:  {Path(args.findings).resolve()}")
     info(f"Model:  {MODEL}")
     print()
-    await handle_stream(backend, user_prompt, render_prompt("recon"), str(Path.cwd()))
+    result = await handle_stream(backend, user_prompt, render_prompt("recon"), str(Path.cwd()))
+
+    # Derive a filename slug from the URL hostname
+    from urllib.parse import urlparse
+    slug = urlparse(args.url).hostname or "recon"
+    save_findings(result, slug, args.findings)
 
 
 async def cmd_repl(args):
@@ -238,6 +257,7 @@ def build_parser():
     # psec ask "prompt"
     ask_p = sub.add_parser("ask", help="Ask a security question")
     ask_p.add_argument("prompt", nargs="+", type=str)
+    ask_p.add_argument("--findings", type=str, default=None, help="Directory to save the answer as a markdown file")
 
     # psec scan <dir> [--url <url>] [--findings <dir>]
     scan_p = sub.add_parser("scan", help="Scan a directory for vulnerabilities")
@@ -248,6 +268,7 @@ def build_parser():
     # psec recon <url>
     recon_p = sub.add_parser("recon", help="Recon a live target URL")
     recon_p.add_argument("url", type=str)
+    recon_p.add_argument("--findings", type=str, default=None, help="Directory to save the recon report")
 
     return parser
 
