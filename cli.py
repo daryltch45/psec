@@ -214,7 +214,6 @@ async def cmd_recon(args):
 
 async def cmd_repl(args):
     """Handle the interactive REPL mode (no subcommand)."""
-    banner()
     backend = get_backend(getattr(args, "backend", "auto"))
 
     while True:
@@ -277,6 +276,8 @@ def main():
     """Parse CLI arguments and dispatch to the appropriate command handler."""
     parser = build_parser()
     args = parser.parse_args()
+
+    banner()
 
     match args.command:
         case "ask":
