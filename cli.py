@@ -7,9 +7,7 @@ from pathlib import Path
 from config import APP_NAME, MODEL, MAX_TURNS, THINKING_BUDGET, BASE_DIR
 from output import banner, info, error, dim, success, tool_call
 from backends.claude_sdk import ClaudeSDKBackend
-from prompts.scan import SCAN_SYSTEM_PROMPT, scan_user_prompt
-from prompts.recon import RECON_SYSTEM_PROMPT, recon_user_prompt
-from prompts.ask import ASK_SYSTEM_PROMPT
+from prompts import render_prompt
 
 
 MCP_SERVER = str(BASE_DIR / "mcp_server" / "server.py")
@@ -70,7 +68,7 @@ async def cmd_ask(args):
         args: Parsed CLI arguments containing the prompt.
     """
     backend = get_backend()
-    await handle_stream(backend, args.prompt, ASK_SYSTEM_PROMPT, str(Path.cwd()))
+    await handle_stream(backend, args.prompt, render_prompt("ask"), str(Path.cwd()))
 
 
 async def cmd_scan(args):
@@ -93,8 +91,20 @@ async def cmd_scan(args):
     print()
 
     backend = get_backend()
-    prompt = scan_user_prompt(target, args.url)
-    result = await handle_stream(backend, prompt, SCAN_SYSTEM_PROMPT, target)
+    user_prompt = (
+        f"Perform a comprehensive security audit of the codebase at: {target}\n\n"
+        "Start by understanding the project structure, then do BOTH static code analysis "
+        "AND active testing. When you find URLs, API keys, endpoints, or services in the "
+        "code — actually test them live. Don't just read code, prove vulnerabilities by testing them. "
+        "Output your final report in the structured markdown format specified."
+    )
+    if args.url:
+        user_prompt += (
+            f"\n\nThe application is deployed at: {args.url}\n"
+            "Also perform live testing against this URL: check security headers, "
+            "CORS, authentication, exposed endpoints, input validation, etc."
+        )
+    result = await handle_stream(backend, user_prompt, render_prompt("scan"), target)
 
     if result:
         from datetime import datetime
@@ -112,11 +122,17 @@ async def cmd_recon(args):
         args: Parsed CLI arguments containing the target URL.
     """
     backend = get_backend()
-    prompt = recon_user_prompt(args.url)
+    user_prompt = (
+        f"Perform a full security reconnaissance of: {args.url}\n\n"
+        "Start with passive recon (WHOIS, DNS, tech detection), then active testing "
+        "(port scan, security headers, directory brute-force, SSL analysis, input validation). "
+        "Use every tool available. Show real output from every test. "
+        "Output your final report in the structured markdown format specified."
+    )
     info(f"Recon:  {args.url}")
     info(f"Model:  {MODEL}")
     print()
-    await handle_stream(backend, prompt, RECON_SYSTEM_PROMPT, str(Path.cwd()))
+    await handle_stream(backend, user_prompt, render_prompt("recon"), str(Path.cwd()))
 
 
 async def cmd_repl(_args):
@@ -138,7 +154,7 @@ async def cmd_repl(_args):
             dim("Goodbye.")
             break
 
-        await handle_stream(backend, user_input, ASK_SYSTEM_PROMPT, str(Path.cwd()))
+        await handle_stream(backend, user_input, render_prompt("ask"), str(Path.cwd()))
         print()
 
 

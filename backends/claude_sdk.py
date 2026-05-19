@@ -9,6 +9,7 @@ from claude_code_sdk import (
     ToolUseBlock,
 )
 from pathlib import Path
+from tools import allowed_tool_names
 
 
 class ClaudeSDKBackend(BaseBackend):
@@ -37,9 +38,7 @@ class ClaudeSDKBackend(BaseBackend):
         Yields:
             dict: Standardized message dicts (text, tool_use, result, error).
         """
-        allowed_tools = [
-            "Read", "Bash", "Grep", "Glob",
-        ]
+        allowed_tools = ["Read", "Bash", "Grep", "Glob"]
 
         mcp_servers = {}
         if self.mcp_server_path and Path(self.mcp_server_path).exists():
@@ -47,21 +46,7 @@ class ClaudeSDKBackend(BaseBackend):
                 "command": "python3",
                 "args": [self.mcp_server_path],
             }
-            allowed_tools += [
-                "mcp__psec-tools__execute_command",
-                "mcp__psec-tools__web_request",
-                "mcp__psec-tools__search_web",
-                "mcp__psec-tools__scrape_webpage",
-                "mcp__psec-tools__scrapling_fetch",
-                "mcp__psec-tools__python_execute",
-                "mcp__psec-tools__install_tool",
-                "mcp__psec-tools__save_memory",
-                "mcp__psec-tools__recall_memory",
-                "mcp__psec-tools__read_file",
-                "mcp__psec-tools__write_file",
-                "mcp__psec-tools__list_directory",
-                "mcp__psec-tools__save_trace",
-            ]
+            allowed_tools += allowed_tool_names()
 
         options = ClaudeCodeOptions(
             model=self.model,
