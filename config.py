@@ -19,7 +19,15 @@ THINKING_BUDGET = int(os.getenv("THINKING_BUDGET", 3600))
 
 
 # API Keys
-ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "no-key")
+# Only treat as valid if it looks like a real Anthropic key (sk-ant-...)
+_raw_key = os.getenv("ANTHROPIC_API_KEY", "")
+ANTHROPIC_API_KEY = _raw_key if _raw_key.startswith("sk-") else None
+
+# If the env has a placeholder/invalid key, remove it from the process env so
+# child processes (Claude Code) fall back to OAuth/subscription auth instead
+# of trying to use a bogus key.
+if not ANTHROPIC_API_KEY and "ANTHROPIC_API_KEY" in os.environ:
+    del os.environ["ANTHROPIC_API_KEY"]
 
 
 if(not PSEC_HOME.exists()):

@@ -5,8 +5,8 @@ import argparse
 from pathlib import Path
 
 from config import APP_NAME, MODEL, MAX_TURNS, THINKING_BUDGET, BASE_DIR
-from output import banner, info, error, dim, success, tool_call
-from backends.claude_sdk import ClaudeSDKBackend
+from output import banner, info, error, dim, success, tool_call, warn
+from backends.claude_cli import ClaudeCLIBackend
 from prompts import render_prompt
 
 
@@ -14,8 +14,8 @@ MCP_SERVER = str(BASE_DIR / "mcp_server" / "server.py")
 
 
 def get_backend():
-    """Create and return the default Claude SDK backend."""
-    return ClaudeSDKBackend(
+    """Create and return the default Claude CLI subprocess backend."""
+    return ClaudeCLIBackend(
         model=MODEL,
         max_turns=MAX_TURNS,
         thinking_budget=THINKING_BUDGET,
@@ -55,6 +55,8 @@ async def handle_stream(backend, prompt, system_prompt, cwd):
                 print()
                 dim(f"── {turns} turns │ {cost} │ {tokens} tokens ──")
                 result_text = msg.get("content", "") or result_text
+            case "unknown":
+                warn(f"⚠ Skipped unknown event ({msg.get('subtype')}):\n  {msg.get('content', '')}")
 
     return result_text
 

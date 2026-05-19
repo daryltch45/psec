@@ -8,9 +8,10 @@ from claude_code_sdk import (
     TextBlock,
     ToolUseBlock,
 )
+from claude_code_sdk._errors import MessageParseError
 from pathlib import Path
+import sys
 from tools import allowed_tool_names
-
 
 class ClaudeSDKBackend(BaseBackend):
     """Backend that uses the Claude Code SDK (spawns local Claude Code CLI)."""
@@ -42,8 +43,10 @@ class ClaudeSDKBackend(BaseBackend):
 
         mcp_servers = {}
         if self.mcp_server_path and Path(self.mcp_server_path).exists():
+            # Use the SAME Python interpreter that's running psec — otherwise
+            # Claude Code spawns system python3 which is missing our deps.
             mcp_servers["psec-tools"] = {
-                "command": "python3",
+                "command": sys.executable,
                 "args": [self.mcp_server_path],
             }
             allowed_tools += allowed_tool_names()
@@ -58,7 +61,22 @@ class ClaudeSDKBackend(BaseBackend):
             mcp_servers=mcp_servers,
         )
 
-        async for message in query(prompt=prompt, options=options):
+        # Manual iteration so we can skip unknown message types from the SDK
+        # (e.g. "rate_limit_event") without aborting the whole query.
+        stream = query(prompt=prompt, options=options).__aiter__()
+        while True:
+            try:
+                message = await stream.__anext__()
+            except StopAsyncIteration:
+                break
+            except MessageParseError as e:
+                # Newer Claude Code CLI may emit message types the SDK hasn't
+                # been updated to parse yet — skip them and keep streaming.
+                # Surface the type so the CLI can warn (e.g. rate limit).
+                raw = getattr(e, "data", {}) or {}
+                yield {"type": "unknown", "subtype": raw.get("type", "?"), "content": str(raw)}
+                continue
+
             if isinstance(message, SystemMessage):
                 if message.subtype == "init":
                     session_id = message.data.get("session_id", "")
