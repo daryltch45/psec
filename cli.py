@@ -4,23 +4,53 @@ import asyncio
 import argparse
 from pathlib import Path
 
-from config import APP_NAME, MODEL, MAX_TURNS, THINKING_BUDGET, BASE_DIR
+from config import APP_NAME, MODEL, MAX_TURNS, THINKING_BUDGET, BASE_DIR, ANTHROPIC_API_KEY
 from output import banner, info, error, dim, success, tool_call, warn
 from backends.claude_cli import ClaudeCLIBackend
+from backends.anthropic import AnthropicBackend
 from prompts import render_prompt
 
 
 MCP_SERVER = str(BASE_DIR / "mcp_server" / "server.py")
 
 
-def get_backend():
-    """Create and return the default Claude CLI subprocess backend."""
-    return ClaudeCLIBackend(
-        model=MODEL,
-        max_turns=MAX_TURNS,
-        thinking_budget=THINKING_BUDGET,
-        mcp_server_path=MCP_SERVER,
-    )
+def get_backend(choice: str = "auto"):
+    """Return a backend instance based on the user's choice.
+
+    Args:
+        choice: One of "auto" (default), "claude-cli", or "anthropic".
+            "auto" picks "anthropic" if ANTHROPIC_API_KEY is set, otherwise
+            falls back to "claude-cli".
+
+    Returns:
+        BaseBackend: A ready-to-use backend instance.
+    """
+    if choice == "auto":
+        choice = "anthropic" if ANTHROPIC_API_KEY else "claude-cli"
+
+    if choice == "anthropic":
+        if not ANTHROPIC_API_KEY:
+            error("--backend anthropic requires ANTHROPIC_API_KEY in .env or env vars.")
+            sys.exit(1)
+        dim(f"Backend: anthropic-api │ Model: {MODEL}")
+        return AnthropicBackend(
+            model=MODEL,
+            api_key=ANTHROPIC_API_KEY,
+            max_turns=MAX_TURNS,
+            thinking_budget=THINKING_BUDGET,
+        )
+
+    if choice == "claude-cli":
+        dim(f"Backend: claude-cli │ Model: {MODEL}")
+        return ClaudeCLIBackend(
+            model=MODEL,
+            max_turns=MAX_TURNS,
+            thinking_budget=THINKING_BUDGET,
+            mcp_server_path=MCP_SERVER,
+        )
+
+    error(f"Unknown backend: {choice}")
+    sys.exit(1)
 
 
 async def handle_stream(backend, prompt, system_prompt, cwd):
@@ -69,7 +99,7 @@ async def cmd_ask(args):
     Args:
         args: Parsed CLI arguments containing the prompt.
     """
-    backend = get_backend()
+    backend = get_backend(getattr(args, "backend", "auto"))
     await handle_stream(backend, args.prompt, render_prompt("ask"), str(Path.cwd()))
 
 
@@ -92,7 +122,7 @@ async def cmd_scan(args):
     info(f"Model:     {MODEL}")
     print()
 
-    backend = get_backend()
+    backend = get_backend(getattr(args, "backend", "auto"))
     user_prompt = (
         f"Perform a comprehensive security audit of the codebase at: {target}\n\n"
         "Start by understanding the project structure, then do BOTH static code analysis "
@@ -123,7 +153,7 @@ async def cmd_recon(args):
     Args:
         args: Parsed CLI arguments containing the target URL.
     """
-    backend = get_backend()
+    backend = get_backend(getattr(args, "backend", "auto"))
     user_prompt = (
         f"Perform a full security reconnaissance of: {args.url}\n\n"
         "Start with passive recon (WHOIS, DNS, tech detection), then active testing "
@@ -137,10 +167,10 @@ async def cmd_recon(args):
     await handle_stream(backend, user_prompt, render_prompt("recon"), str(Path.cwd()))
 
 
-async def cmd_repl(_args):
+async def cmd_repl(args):
     """Handle the interactive REPL mode (no subcommand)."""
     banner()
-    backend = get_backend()
+    backend = get_backend(getattr(args, "backend", "auto"))
 
     while True:
         try:
@@ -169,6 +199,13 @@ def build_parser():
         argparse.ArgumentParser: The configured parser with all subcommands.
     """
     parser = argparse.ArgumentParser(prog=APP_NAME, description="Parrot Security — AI Security Agent")
+
+    parser.add_argument(
+        "--backend",
+        choices=["auto", "claude-cli", "anthropic"],
+        default="auto",
+        help="Which LLM backend to use. 'auto' picks anthropic if ANTHROPIC_API_KEY is set, else claude-cli.",
+    )
 
     sub = parser.add_subparsers(dest="command")
 

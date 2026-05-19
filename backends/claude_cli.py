@@ -101,11 +101,14 @@ class ClaudeCLIBackend(BaseBackend):
         cmd = self._build_command(prompt, system_prompt)
 
         try:
+            # 10 MB line buffer — Claude Code's system/init JSON can exceed
+            # asyncio's default 64 KB limit (tool catalogs, agent lists, etc.)
             proc = await asyncio.create_subprocess_exec(
                 *cmd,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 cwd=cwd,
+                limit=10 * 1024 * 1024,
             )
         except FileNotFoundError:
             yield {"type": "error", "content": f"`claude` binary not found at {self.claude_bin}. Install Claude Code first."}
