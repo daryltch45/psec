@@ -13,4 +13,12 @@ env/
 .mypy_cache/
 .ruff_cache/
 .pytest_cache/
-Claude.md
+CLAUDE.md
+
+# Scan output — contains real vulnerability findings, never commit
+findings/
+reports/
+*.findings.md
+
+# psec runtime data
+.psec/
